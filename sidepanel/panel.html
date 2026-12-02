@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Site Autotester</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <select id="test-list" aria-label="Test"></select>
+    <button id="new">New</button>
+    <button id="delete">Delete</button>
+    <button id="import">Import</button>
+    <button id="export">Export test</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </header>
+  <p id="message" role="status"></p>
+  <main id="editor" hidden>
+    <label>Name <input id="name"></label>
+    <label>Start URL <input id="start-url" type="url" placeholder="https://example.com/login"></label>
+    <h2>Steps</h2>
+    <ol id="steps"></ol>
+    <div class="row">
+      <button id="add">Add step</button>
+      <button id="record">Record</button>
+    </div>
+    <section id="variables-section" hidden>
+      <h2>Variables</h2>
+      <p class="hint">Kept in memory until the browser closes, unless saved below. Never exported.</p>
+      <div id="variables"></div>
+      <label class="inline"><input type="checkbox" id="save-variables"> Save values for scheduled runs (stored unencrypted on this computer)</label>
+    </section>
+    <section>
+      <h2>Schedule</h2>
+      <label class="inline"><input type="checkbox" id="schedule-enabled"> Run on a schedule</label>
+      <div id="schedule-fields" hidden>
+        <div id="schedule-days" class="row" role="group" aria-label="Days"></div>
+        <label>Time <input type="time" id="schedule-time"></label>
+        <p id="schedule-next" class="hint"></p>
+        <p class="hint">Chrome must be running. Runs open a separate window and share your login sessions.</p>
+      </div>
+    </section>
+    <div class="row">
+      <button id="run" class="primary">Run test</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+  </main>
+  <section id="report" hidden>
+    <h2 id="report-title"></h2>
+    <p id="report-note" hidden></p>
+    <ol id="report-steps"></ol>
+    <div class="row">
+      <button id="export-html" disabled>Export HTML</button>
+      <button id="export-json" disabled>Export JSON</button>
+    </div>
+  </section>
+  <section id="history-section" hidden>
+    <h2>History</h2>
+    <ul id="history"></ul>
+    <button id="clear-history">Clear history</button>
+  </section>
+</body>
+</html>

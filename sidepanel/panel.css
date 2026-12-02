@@ -1,0 +1,27 @@
+:root { color-scheme: light dark; --line: #8886; --ok: light-dark(#13713c, #6fd59a); --bad: light-dark(#b3261e, #ff9d94); }
+[hidden] { display: none !important; }
+body { font: 14px system-ui, sans-serif; margin: 12px; }
+h2 { font-size: 15px; margin: 16px 0 6px; }
+header, .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+header select { flex: 1 1 100%; }
+button, input, select { font: inherit; padding: 4px 8px; box-sizing: border-box; }
+label { display: block; margin-top: 8px; }
+label input { width: 100%; }
+label.inline input { width: auto; }
+#schedule-days label { margin: 0; }
+#history { padding: 0; list-style: none; }
+#history button { width: 100%; text-align: left; margin-bottom: 4px; }
+#report-note { overflow-wrap: anywhere; }
+#message { white-space: pre-line; overflow-wrap: anywhere; min-height: 1em; }
+#message.error { color: var(--bad); }
+.hint { margin: 0; opacity: .75; font-size: 12px; }
+ol { padding-left: 24px; margin: 0; }
+#steps li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+#steps li > input { width: 100%; margin-top: 4px; }
+#steps .tools { display: flex; gap: 4px; }
+#steps .tools select { flex: 1; min-width: 0; }
+#report-steps li { padding: 3px 0; overflow-wrap: anywhere; }
+.passed { color: var(--ok); }
+.failed, .error, .missed, .interrupted { color: var(--bad); }
+.skipped, .pending { opacity: .65; }
+.primary { font-weight: 600; }
