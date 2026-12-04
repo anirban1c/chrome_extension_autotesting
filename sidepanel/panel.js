@@ -1,9 +1,16 @@
-import { DEFAULT_TIMEOUT_MS, STEP_TYPES, exportTest, httpUrl, importTests, newTest, variablesIn } from '../lib/schema.js';
+import {
+  DEFAULT_TIMEOUT_MS, MAX_SELECTORS, OPTION_SELECTOR_TYPES, SELECTOR_TYPES, STEP_TYPES,
+  autoName, exportTest, httpUrl, importTests, newTest, retypeStep, validateTest, variablesIn,
+} from '../lib/schema.js';
 import { nextRun, validSchedule } from '../lib/schedule.js';
 import {
   appendHistory, clearHistory, deleteVariables, forgetSavedVariables, historyKey, loadHistory,
-  loadSavedVariables, loadTests, loadVariables, saveTests, saveVariables,
+  forgetSplunkConfig, loadSavedVariables, loadSplunkConfig, loadTests, loadVariables, saveSplunkConfig, saveTests,
+  saveVariables,
 } from '../lib/store.js';
+import {
+  DEFAULT_SETTINGS, FREQUENCIES, REALMS, appUrl, listDevices, listLocations, publish, toSplunkTest,
+} from '../lib/splunk.js';
 import { toHtml, toJson } from '../lib/report.js';
 import { runTest } from '../lib/runner.js';
 
@@ -59,6 +66,7 @@ function render() {
     renderSteps();
     renderVariables();
     renderSchedule();
+    renderPublish();
   }
   renderHistory();
   renderBusy();
@@ -80,12 +88,7 @@ function renderSteps() {
     const type = el('select', { ariaLabel: 'Step type' }, ...Object.entries(STEP_TYPES).map(
       ([value, d]) => el('option', { value, textContent: d.label, selected: value === step.type })));
     type.onchange = () => {
-      const next = { type: type.value };
-      const d = STEP_TYPES[next.type];
-      if (d.selector) next.selector = step.selector ?? '';
-      if (d.value) next.value = next.type === 'check' ? 'true' : step.value ?? '';
-      if (step.timeoutMs) next.timeoutMs = step.timeoutMs;
-      current.steps[i] = next;
+      current.steps[i] = retypeStep(step, type.value);
       changed(true);
     };
     const move = (to) => () => {
@@ -97,22 +100,95 @@ function renderSteps() {
       tool('↑', 'Move up', move(i - 1), i === 0),
       tool('↓', 'Move down', move(i + 1), i === current.steps.length - 1),
       tool('✕', 'Delete step', () => { current.steps.splice(i, 1); changed(true); })));
-    const field = (key, placeholder) => el('input', {
-      value: step[key] ?? '', placeholder, ariaLabel: placeholder,
-      oninput: (e) => { step[key] = e.target.value; changed(); },
-    });
-    if (def.selector) li.append(field('selector', 'CSS selector or text=Button label'));
-    if (def.value) li.append(field('value', def.value));
-    li.append(el('input', {
-      type: 'number', min: 1, value: step.timeoutMs ?? '', ariaLabel: 'Timeout in ms', placeholder: `Timeout in ms (${DEFAULT_TIMEOUT_MS})`,
+    const field = (key, placeholder, props = {}) => el(props.multiline ? 'textarea' : 'input', {
+      value: step[key] ?? '', placeholder, ariaLabel: placeholder, rows: 2, spellcheck: false,
       oninput: (e) => {
-        if (e.target.value) step.timeoutMs = Number(e.target.value);
-        else delete step.timeoutMs;
+        if (e.target.value || !props.optional) step[key] = e.target.value;
+        else delete step[key];
         changed();
       },
-    }));
+    });
+    li.append(field('name', 'Step name (shown in Splunk)', { optional: true }));
+    if (def.selectors) li.append(selectorEditor(step));
+    if (def.url) li.append(field('url', 'URL'));
+    if (def.option) {
+      const kind = el('select', { ariaLabel: 'Option by' }, ...OPTION_SELECTOR_TYPES.map(
+        (t) => el('option', { value: t, textContent: `Option by ${t}`, selected: t === step.optionSelectorType })));
+      kind.onchange = () => { step.optionSelectorType = kind.value; changed(); };
+      li.append(el('div', { className: 'pair' }, kind, field('optionSelector', 'Option')));
+    }
+    if (def.value) li.append(field('value', def.value, { multiline: def.code }));
+    if (def.variableName) li.append(field('variableName', 'Variable name (use as {{custom.name}})'));
+    if (def.duration) {
+      li.append(el('input', {
+        type: 'number', min: 0, value: step.duration ?? '', ariaLabel: 'Duration in ms', placeholder: 'Duration in ms',
+        oninput: (e) => { step.duration = Number(e.target.value); changed(); },
+      }));
+    }
+    if (def.action || def.code) {
+      li.append(el('label', { className: 'inline' }, el('input', {
+        type: 'checkbox', checked: Boolean(step.waitForNav),
+        onchange: (e) => {
+          if (e.target.checked) step.waitForNav = true;
+          else delete step.waitForNav;
+          changed();
+        },
+      }), ' Wait for navigation'));
+    }
+    if (!def.duration) {
+      li.append(el('input', {
+        type: 'number', min: 1, value: step.timeoutMs ?? '', ariaLabel: 'Timeout in ms', placeholder: `Timeout in ms (${DEFAULT_TIMEOUT_MS})`,
+        oninput: (e) => {
+          if (e.target.value) step.timeoutMs = Number(e.target.value);
+          else delete step.timeoutMs;
+          changed();
+        },
+      }));
+    }
     return li;
   }));
+}
+
+/** Ordered selector list: type + value rows, tried in order. */
+function selectorEditor(step) {
+  const list = step.selectors;
+  const box = el('div', { className: 'selectors' });
+  list.forEach((sel, j) => {
+    const kind = el('select', { ariaLabel: `Selector ${j + 1} type` }, ...SELECTOR_TYPES.map(
+      (t) => el('option', { value: t, textContent: t, selected: t === sel.type })));
+    kind.onchange = () => { sel.type = kind.value; delete sel.fragile; changed(); };
+    const value = el('input', {
+      value: sel.value, placeholder: 'Selector', ariaLabel: `Selector ${j + 1}`, spellcheck: false,
+      className: sel.fragile ? 'fragile' : '', title: sel.fragile ? 'Structural selector: likely to break when the page changes' : '',
+      oninput: (e) => { sel.value = e.target.value; delete sel.fragile; e.target.className = ''; changed(); },
+    });
+    const btn = (text, label, onclick, hidden = false) => el('button', { textContent: text, ariaLabel: label, title: label, onclick, hidden });
+    box.append(el('div', { className: 'selector' }, kind, value,
+      btn('◎', 'Test selector in the active tab', () => testSelector(sel)),
+      btn('↑', 'Try earlier', () => { list.splice(j - 1, 0, list.splice(j, 1)[0]); changed(true); }, j === 0),
+      btn('✕', 'Remove selector', () => { list.splice(j, 1); changed(true); }, list.length === 1)));
+  });
+  if (list.length < MAX_SELECTORS) {
+    box.append(el('button', { textContent: '+ selector', onclick: () => { list.push({ type: 'css', value: '' }); changed(true); } }));
+  }
+  return box;
+}
+
+async function testSelector(sel) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab) throw new Error('No active tab');
+    const target = { tabId: tab.id };
+    await chrome.scripting.executeScript({ target, files: ['content/dom.js'] });
+    const [frame] = await chrome.scripting.executeScript({
+      target, func: (s) => globalThis.__autotest.highlight(s), args: [{ type: sel.type, value: sel.value }],
+    });
+    const r = frame?.result;
+    if (!r?.ok) say(`Selector error: ${r?.reason ?? 'no result'}`, true);
+    else say(`${sel.type}=${sel.value} matches ${r.count} element(s) in the active tab${r.count > 1 ? ' (the first visible one is used)' : ''}`, r.count === 0);
+  } catch (e) {
+    say(`Cannot test the selector here: ${e.message}`, true);
+  }
 }
 
 function renderVariables() {
@@ -238,7 +314,7 @@ $('name').oninput = () => {
   save();
 };
 $('start-url').oninput = () => { current.startUrl = $('start-url').value.trim(); changed(); };
-$('add').onclick = () => { current.steps.push({ type: 'click', selector: '' }); changed(true); };
+$('add').onclick = () => { current.steps.push(retypeStep({}, 'click_element')); changed(true); };
 
 $('export').onclick = () => download(`${fileName(current.name)}.json`, exportTest(current), 'application/json');
 $('import').onclick = () => $('import-file').click();
@@ -275,8 +351,17 @@ async function injectRecorder(tabId) {
   }
 }
 
+let lastRecordedAt = 0;
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (tabId === recordingTab && change.status) injectRecorder(tabId);
+  if (tabId !== recordingTab || !change.status) return;
+  // A page load right after a click means Splunk should wait for that navigation.
+  const last = current?.steps.at(-1);
+  if (change.status === 'loading' && last && Date.now() - lastRecordedAt < 1500
+    && (last.type === 'click_element' || last.type === 'run_javascript') && !last.waitForNav) {
+    last.waitForNav = true;
+    changed(true);
+  }
+  injectRecorder(tabId);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId !== recordingTab) return;
@@ -284,11 +369,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.kind !== 'autotest-step' || recordingTab === null || sender.id !== chrome.runtime.id || sender.tab?.id !== recordingTab) return;
-  const { step } = msg;
+  const { step, label } = msg;
   if (!Object.hasOwn(STEP_TYPES, step?.type)) return;
+  if (!step.name) step.name = autoName(step, typeof label === 'string' ? label : '');
   const last = current.steps.at(-1);
-  if (step.type === 'fill' && last?.type === 'fill' && last.selector === step.selector) last.value = step.value;
+  const sameTarget = (a, b) => JSON.stringify(a?.selectors?.[0]) === JSON.stringify(b?.selectors?.[0]);
+  if (step.type === 'enter_value' && last?.type === 'enter_value' && sameTarget(last, step)) last.value = step.value;
   else current.steps.push(step);
+  lastRecordedAt = Date.now();
   changed(true);
 });
 
@@ -337,7 +425,7 @@ function renderReport(report) {
   $('report-title').className = report.status;
   $('report-steps').replaceChildren(...report.steps.map((s) => el('li', {
     className: s.status,
-    textContent: `${s.description}: ${s.status}${s.durationMs == null ? '' : ` (${s.durationMs} ms)`}${s.error ? `. ${s.error}` : ''}`,
+    textContent: `${s.description}: ${s.status}${s.durationMs == null ? '' : ` (${s.durationMs} ms)`}${s.error ? `. ${s.error}` : ''}${s.note ? `. ${s.note}` : ''}`,
   })));
 }
 
@@ -365,5 +453,163 @@ $('run').onclick = async () => {
 $('stop').onclick = () => running?.abort();
 $('export-html').onclick = () => download(`${fileName(lastReport.testName)}-report.html`, toHtml(lastReport), 'text/html');
 $('export-json').onclick = () => download(`${fileName(lastReport.testName)}-report.json`, toJson(lastReport), 'application/json');
+
+// --- Splunk Observability Cloud ---
+
+let splunk = await loadSplunkConfig(); // { realm, token, baseUrl?, remembered } or null
+let catalog = { locations: [], devices: [] }; // loaded from Splunk on demand
+
+$('splunk-realm').append(...REALMS.map((r) => el('option', { value: r, textContent: r })),
+  el('option', { value: 'custom', textContent: 'Custom API URL…' }));
+
+function renderSplunkSettings() {
+  $('splunk-realm').value = splunk?.baseUrl ? 'custom' : splunk?.realm ?? 'us1';
+  $('splunk-base').value = splunk?.baseUrl ?? '';
+  $('splunk-base-label').hidden = $('splunk-realm').value !== 'custom';
+  $('splunk-token').value = splunk?.token ?? '';
+  $('splunk-remember').checked = Boolean(splunk?.remembered);
+  $('splunk-forget').disabled = !splunk;
+}
+$('splunk-realm').onchange = () => { $('splunk-base-label').hidden = $('splunk-realm').value !== 'custom'; };
+$('splunk-toggle').onclick = () => {
+  const open = $('splunk-settings').hidden;
+  $('splunk-settings').hidden = !open;
+  $('splunk-toggle').setAttribute('aria-expanded', String(open));
+  if (open) renderSplunkSettings();
+};
+
+const splunkSay = (text, error = false) => {
+  $('splunk-status').textContent = text;
+  $('splunk-status').classList.toggle('error', error);
+};
+
+$('splunk-save').onclick = async () => {
+  const custom = $('splunk-realm').value === 'custom';
+  const config = {
+    realm: custom ? '' : $('splunk-realm').value,
+    token: $('splunk-token').value.trim(),
+    ...(custom && { baseUrl: $('splunk-base').value.trim() }),
+  };
+  if (!config.token) return splunkSay('Enter an access token', true);
+  splunkSay('Testing connection…');
+  try {
+    const { locations } = await listLocations(config);
+    await saveSplunkConfig(config, $('splunk-remember').checked);
+    splunk = { ...config, remembered: $('splunk-remember').checked };
+    catalog = { locations, devices: await listDevices(config).catch(() => []) };
+    splunkSay(`Connected: ${locations.length} location(s) available.`);
+    $('splunk-forget').disabled = false;
+    if (current) renderPublish();
+  } catch (e) {
+    splunkSay(`Not saved: ${e.message}`, true);
+  }
+};
+$('splunk-forget').onclick = async () => {
+  await forgetSplunkConfig();
+  splunk = null;
+  catalog = { locations: [], devices: [] };
+  renderSplunkSettings();
+  splunkSay('Token removed from this browser.');
+  if (current) renderPublish();
+};
+
+const publishSay = (text, error = false) => {
+  $('publish-status').replaceChildren(text);
+  $('publish-status').classList.toggle('error', error);
+};
+const settingsOf = (test) => ({ ...DEFAULT_SETTINGS, ...test.splunk });
+
+$('publish-frequency').append(...FREQUENCIES.map((m) => el('option', {
+  value: String(m), textContent: m < 60 ? `Every ${m} min` : m === 60 ? 'Every hour' : `Every ${m / 60} hours`,
+})));
+
+function renderPublish() {
+  const s = settingsOf(current);
+  $('publish-connect').hidden = Boolean(splunk);
+  $('publish-fields').hidden = !splunk;
+  const known = new Map(catalog.locations.map((l) => [l.id, l]));
+  const ids = [...new Set([...catalog.locations.map((l) => l.id), ...s.locationIds])];
+  $('publish-locations').replaceChildren(...ids.map((id) => el('label', { className: 'inline' }, el('input', {
+    type: 'checkbox', value: id, checked: s.locationIds.includes(id), onchange: publishChanged,
+  }), ` ${known.get(id)?.label ?? id}${known.has(id) || !catalog.locations.length ? '' : ' (unknown)'}`)));
+  const devices = catalog.devices.length ? catalog.devices : [{ id: s.deviceId, label: `Device ${s.deviceId}` }];
+  $('publish-device').replaceChildren(...devices.map((d) => el('option', {
+    value: String(d.id), textContent: d.label ?? `Device ${d.id}`, selected: d.id === s.deviceId,
+  })));
+  $('publish-frequency').value = String(s.frequency);
+  $('publish-active').checked = s.active;
+  $('publish-warnings').replaceChildren();
+  $('publish-json').hidden = true;
+  const id = current.splunk?.testId;
+  if (id) {
+    const link = appUrl(splunk?.realm);
+    publishSay(el('span', {}, `Published as Splunk test ${id}${current.splunk.lastPublishedAt ? ` on ${new Date(current.splunk.lastPublishedAt).toLocaleString()}` : ''}. `,
+      ...(link ? [el('a', { href: link, target: '_blank', rel: 'noopener', textContent: 'Open Synthetics' })] : [])));
+  } else publishSay('Not published yet.');
+}
+
+function publishChanged() {
+  current.splunk = {
+    ...current.splunk,
+    locationIds: [...$('publish-locations').querySelectorAll('input:checked')].map((b) => b.value),
+    deviceId: Number($('publish-device').value),
+    frequency: Number($('publish-frequency').value),
+    active: $('publish-active').checked,
+  };
+  save();
+}
+$('publish-device').onchange = publishChanged;
+$('publish-frequency').onchange = publishChanged;
+$('publish-active').onchange = publishChanged;
+
+$('publish-load').onclick = async () => {
+  try {
+    publishSay('Loading…');
+    const { locations, defaultLocationIds } = await listLocations(splunk);
+    catalog = { locations, devices: await listDevices(splunk) };
+    if (!current.splunk?.locationIds && defaultLocationIds.length) {
+      current.splunk = { ...current.splunk, locationIds: defaultLocationIds };
+      save();
+    }
+    renderPublish();
+  } catch (e) {
+    publishSay(e.message, true);
+  }
+};
+
+function showWarnings() {
+  const { body, warnings } = toSplunkTest(current, settingsOf(current));
+  $('publish-warnings').replaceChildren(...warnings.map((w) => el('li', { textContent: w })));
+  return body;
+}
+
+$('publish-preview').onclick = () => {
+  const body = showWarnings();
+  $('publish-json').textContent = JSON.stringify(body, null, 2);
+  $('publish-json').hidden = !$('publish-json').hidden;
+};
+
+$('publish').onclick = async () => {
+  const errors = validateTest(current);
+  if (errors.length) return publishSay(`Fix the test first: ${errors.join('; ')}`, true);
+  const test = current;
+  showWarnings();
+  publishSay('Publishing…');
+  $('publish').disabled = true;
+  try {
+    const { id, created } = await publish(splunk, structuredClone(test), { ...settingsOf(test), testId: test.splunk?.testId });
+    test.splunk = { ...settingsOf(test), ...test.splunk, testId: id, realm: splunk.realm || null, lastPublishedAt: new Date().toISOString() };
+    save();
+    if (test === current) {
+      renderPublish();
+      showWarnings();
+      say(`${created ? 'Created' : 'Updated'} Splunk test ${id}`);
+    }
+  } catch (e) {
+    publishSay(e.message, true);
+  } finally {
+    $('publish').disabled = false;
+  }
+};
 
 render();

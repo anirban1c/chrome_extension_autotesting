@@ -1,6 +1,6 @@
 # Site Autotester
 
-A Chrome extension (Manifest V3, no build step) that records and runs test steps on a website and reports the results. It sends no data to any server of its own.
+A Chrome extension (Manifest V3, no build step) that records, runs and reports browser tests, and publishes them as **Splunk Observability Cloud Synthetics browser tests**. Tests use Splunk's step vocabulary and selector model, so what you run locally is what Splunk runs. It sends no data anywhere except to the Splunk API, and only when you publish.
 
 ## Install
 1. Open `chrome://extensions` and turn on Developer mode.
@@ -14,7 +14,46 @@ A Chrome extension (Manifest V3, no build step) that records and runs test steps
 4. Fill in any variables and press **Run test**. Keep the panel open and the test tab in front; closing the panel aborts the run.
 5. **Export HTML** or **Export JSON** for the report. Earlier runs are under **History**. A failed step ends the run and takes a screenshot.
 
-Selectors are CSS, or `text=Log out` for an exact button/link label. If several elements match, the first visible one is used.
+## Steps and selectors
+Steps are Splunk browser-test steps: `go_to_url`, `click_element`, `enter_value`, `select_option` (by text, value or index), `accept_alert`, `wait`, `run_javascript`, `store_variable_from_element`, `store_variable_from_javascript`, `assert_element_present` / `not_present` / `visible` / `not_visible`, and `assert_text_present` / `not_present` (text anywhere on the page). Each step has an optional name, which becomes its name in Splunk. **Wait for navigation** makes the step wait for the page load it starts. The recorder sets it on clicks that load a page.
+
+Element steps have an ordered list of up to 10 selectors. Each selector is `id`, `name`, `css`, `xpath`, `link` (exact link text) or `jspath`. The first selector that matches is used, as in Splunk. A run that matched a later selector says so in the report. Use **◎** to see how many elements a selector matches in the active tab.
+
+The recorder follows Splunk Lantern's [Selectors for multi-step browser tests](https://lantern.splunk.com/Observability_Use_Cases/Understand_Journeys/Running_Synthetic_browser_tests/Selectors_for_multi-step_browser_tests). It records, in order:
+- Stable ids.
+- Test and ARIA attributes, such as `button[aria-label="Sign in"]` or `a[data-testid="header_CTA-text"]`.
+- `name`, placeholder and title attributes.
+- Link text.
+- XPath that combines attributes, `starts-with(@id,'checkInDate')` for ids with a generated suffix, or an exact label match.
+- For elements inside an open shadow root, a `jspath` such as `document.querySelector("app-login").shadowRoot.querySelector("a")`.
+
+Generated ids and class names (`ember123`, `:r1:`, `css-1x2y3z`) and absolute paths are never used. When nothing stable exists, the recorder falls back to a short path anchored at the nearest stable ancestor. A path with no such anchor is marked fragile, with a dashed outline. Replace it before publishing.
+
+Variables:
+- `{{custom.name}}` refers to a value stored earlier in the run by a `store_variable_*` step.
+- `{{name}}` and `{{env.name}}` are your variables (see Secrets).
+
+To dismiss a popup that may or may not appear, use a `run_javascript` step such as `if(document.querySelector('button[data-click="close"]')){document.querySelector('button[data-click="close"]').click();}`.
+
+Tests saved by version 0.1 are upgraded automatically: `text=Label` becomes an XPath and link selector, and `Assert text contains` becomes a page-wide `assert_text_present`.
+
+## Publish to Splunk Synthetics
+1. **Splunk settings**: choose your realm, such as `us1`, and paste an **org access token with the API permission**. Your Splunk user needs the admin or power role.
+   - **Save and test connection** lists the available locations.
+   - The token stays in memory until the browser closes. With **Remember**, it is also stored unencrypted in your Chrome profile. Only extension pages can read it.
+   - The token is never exported or put in reports. **Forget** removes it.
+2. In a test, under **Publish to Splunk Synthetics**:
+   - **Load locations and devices**.
+   - Choose locations, a device and a frequency.
+   - Choose **Active** if Splunk should run the test on its schedule.
+3. **Preview JSON** shows the exact request body and any warnings. **Publish** first calls Splunk's validate endpoint, then creates the test. Later publishes update the same Splunk test, or create it again if it was deleted in Splunk.
+
+Notes:
+- The start URL becomes the first `go_to_url` step.
+- `{{name}}` is published as `{{env.name}}`, a Splunk **global variable**. Values never leave your browser. Create the listed global variables in Synthetics first, and mark secrets as hidden.
+- Splunk's public locations cannot reach `localhost` or private networks. Use a private location for those.
+- Exported test files keep the publish settings, but not the Splunk test id.
+- The API is `https://api.{realm}.signalfx.com/v2/synthetics`. **Custom API URL** lets you override it.
 
 ## Schedule
 Tick **Run on a schedule** on a test and choose weekdays and a local time. Each run opens a separate window and closes it afterwards; closing that window early fails the run. Results appear under **History** (the last 20 runs per test, manual and scheduled).
@@ -33,6 +72,9 @@ Use `{{name}}` in a value. Variable values belong to one test, stay in memory un
 ## Limits
 - Events are synthetic: sites that require trusted input may ignore them.
 - No iframes, closed shadow DOM, file uploads, multi-selects or CAPTCHAs. New tabs opened by a site are not followed.
+- `run_javascript` and `store_variable_from_javascript` run in the page. Sites whose Content Security Policy forbids `eval` block them locally, although Splunk can still run them.
+- Locally, `jspath` supports only `document.querySelector(...)`, `.querySelectorAll(...)[n]` and `.shadowRoot` chains. Splunk evaluates any expression.
+- `accept_alert` accepts `alert`, `confirm` and `prompt` dialogs opened by a step's action. Dialogs opened while a page loads are not caught locally.
 - `chrome://` and Web Store pages cannot be tested.
 - Recording misses typed-URL navigation and clicks made before a page is ready.
 - Runs use the current browser session, so begin login tests logged out.

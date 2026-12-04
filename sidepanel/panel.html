@@ -13,13 +13,29 @@
     <button id="delete">Delete</button>
     <button id="import">Import</button>
     <button id="export">Export test</button>
+    <button id="splunk-toggle" aria-expanded="false" aria-controls="splunk-settings">Splunk settings</button>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
   </header>
+  <section id="splunk-settings" hidden>
+    <h2>Splunk Observability Cloud</h2>
+    <p class="hint">Org access token with the API permission. Publishing needs the admin or power role.
+      Kept in memory until the browser closes unless you tick Remember. Never exported or put in reports.</p>
+    <label>Realm <select id="splunk-realm"></select></label>
+    <label id="splunk-base-label" hidden>API URL <input id="splunk-base" type="url" placeholder="https://api.us1.signalfx.com/v2/synthetics"></label>
+    <label>Access token <input id="splunk-token" type="password" autocomplete="off" spellcheck="false"></label>
+    <label class="inline"><input type="checkbox" id="splunk-remember"> Remember on this computer (stored unencrypted in your Chrome profile)</label>
+    <div class="row">
+      <button id="splunk-save" class="primary">Save and test connection</button>
+      <button id="splunk-forget">Forget</button>
+    </div>
+    <p id="splunk-status" class="hint" role="status"></p>
+  </section>
   <p id="message" role="status"></p>
   <main id="editor" hidden>
     <label>Name <input id="name"></label>
     <label>Start URL <input id="start-url" type="url" placeholder="https://example.com/login"></label>
     <h2>Steps</h2>
+    <p class="hint">Each element step tries its selectors in order, as Splunk does. Prefer id, test or aria attributes, then XPath; avoid structural paths.</p>
     <ol id="steps"></ol>
     <div class="row">
       <button id="add">Add step</button>
@@ -27,7 +43,7 @@
     </div>
     <section id="variables-section" hidden>
       <h2>Variables</h2>
-      <p class="hint">Kept in memory until the browser closes, unless saved below. Never exported.</p>
+      <p class="hint">Kept in memory until the browser closes, unless saved below. Never exported or published: in Splunk they become <code>{{env.name}}</code> global variables.</p>
       <div id="variables"></div>
       <label class="inline"><input type="checkbox" id="save-variables"> Save values for scheduled runs (stored unencrypted on this computer)</label>
     </section>
@@ -40,6 +56,27 @@
         <p id="schedule-next" class="hint"></p>
         <p class="hint">Chrome must be running. Runs open a separate window and share your login sessions.</p>
       </div>
+    </section>
+    <section id="publish-section">
+      <h2>Publish to Splunk Synthetics</h2>
+      <p id="publish-connect" class="hint">Set up the connection under <b>Splunk settings</b> first.</p>
+      <div id="publish-fields">
+        <fieldset>
+          <legend>Locations</legend>
+          <div id="publish-locations" class="checks"></div>
+          <button id="publish-load">Load locations and devices</button>
+        </fieldset>
+        <label>Device <select id="publish-device"></select></label>
+        <label>Frequency <select id="publish-frequency"></select></label>
+        <label class="inline"><input type="checkbox" id="publish-active"> Active (Splunk runs it on schedule)</label>
+        <div class="row">
+          <button id="publish-preview">Preview JSON</button>
+          <button id="publish" class="primary">Publish</button>
+        </div>
+      </div>
+      <p id="publish-status" class="hint" role="status"></p>
+      <ul id="publish-warnings"></ul>
+      <pre id="publish-json" hidden></pre>
     </section>
     <div class="row">
       <button id="run" class="primary">Run test</button>
