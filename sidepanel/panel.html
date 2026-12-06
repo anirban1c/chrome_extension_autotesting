@@ -78,6 +78,17 @@
       <ul id="publish-warnings"></ul>
       <pre id="publish-json" hidden></pre>
     </section>
+    <section>
+      <h2>Video</h2>
+      <label>Record video
+        <select id="video">
+          <option value="off">Off</option>
+          <option value="failure">Keep when the run does not pass</option>
+          <option value="always">Always keep</option>
+        </select>
+      </label>
+      <p class="hint">About two frames a second, as a small WebM file attached to the report. Keep the test tab in front.</p>
+    </section>
     <div class="row">
       <button id="run" class="primary">Run test</button>
       <button id="stop" disabled>Stop</button>
@@ -87,9 +98,12 @@
     <h2 id="report-title"></h2>
     <p id="report-note" hidden></p>
     <ol id="report-steps"></ol>
+    <video id="report-video" controls muted playsinline hidden></video>
+    <p id="report-video-note" class="hint" hidden></p>
     <div class="row">
       <button id="export-html" disabled>Export HTML</button>
       <button id="export-json" disabled>Export JSON</button>
+      <button id="export-video" hidden>Download video</button>
     </div>
   </section>
   <section id="history-section" hidden>

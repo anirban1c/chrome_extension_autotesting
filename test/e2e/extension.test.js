@@ -67,6 +67,23 @@ test('full flow passes and keeps the secret out of storage and exports', async (
   assert.ok(stored.includes('{{password}}') && !stored.includes(SECRET));
 });
 
+test('video: always keeps a small WebM, on-failure drops it for a pass', async () => {
+  await importTest({ ...flow(), video: 'always' });
+  const { report, html } = await run();
+  assert.equal(report.status, 'passed');
+  assert.ok(report.video?.startsWith('data:video/webm;base64,'), report.videoNote);
+  const bytes = Buffer.from(report.video.split(',')[1], 'base64').length;
+  assert.ok(bytes > 1000 && bytes < 2e6, `video is ${bytes} bytes`);
+  assert.ok(html.includes('<video'));
+  assert.ok(!await panel.locator('#export-video').isHidden());
+
+  await importTest({ ...flow(), video: 'failure' });
+  const second = await run();
+  assert.equal(second.report.status, 'passed');
+  assert.equal(second.report.video, undefined);
+  assert.ok(await panel.locator('#export-video').isHidden());
+});
+
 test('missing variables block the run', async () => {
   await importTest(flow());
   await panel.evaluate(() => document.getElementById('run').click());
@@ -84,6 +101,7 @@ test('failure takes a screenshot and skips later steps', async () => {
   assert.ok(report.steps.slice(4).every((s) => s.status === 'skipped'));
   assert.ok(report.screenshot?.startsWith('data:image/png'), report.screenshotNote);
   assert.ok(html.includes('<img'));
+  assert.equal(report.video, undefined); // imported without a video setting: off
 });
 
 test('wrong password fails the assertion', async () => {

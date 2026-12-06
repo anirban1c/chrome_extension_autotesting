@@ -12,6 +12,7 @@ label.inline input { width: auto; }
 #history { padding: 0; list-style: none; }
 #history button { width: 100%; text-align: left; margin-bottom: 4px; }
 #report-note { overflow-wrap: anywhere; }
+#report-video { width: 100%; margin-top: 8px; border: 1px solid var(--line); }
 #message { white-space: pre-line; overflow-wrap: anywhere; min-height: 1em; }
 #message.error { color: var(--bad); }
 .hint { margin: 0; opacity: .75; font-size: 12px; }

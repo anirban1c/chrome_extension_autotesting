@@ -1,6 +1,6 @@
 import {
   DEFAULT_TIMEOUT_MS, MAX_SELECTORS, OPTION_SELECTOR_TYPES, SELECTOR_TYPES, STEP_TYPES,
-  autoName, exportTest, httpUrl, importTests, newTest, retypeStep, validateTest, variablesIn,
+  autoName, exportTest, httpUrl, importTests, newTest, retypeStep, validateTest, variablesIn, videoMode,
 } from '../lib/schema.js';
 import { nextRun, validSchedule } from '../lib/schedule.js';
 import {
@@ -11,7 +11,7 @@ import {
 import {
   DEFAULT_SETTINGS, FREQUENCIES, REALMS, appUrl, listDevices, listLocations, publish, toSplunkTest,
 } from '../lib/splunk.js';
-import { toHtml, toJson } from '../lib/report.js';
+import { VIDEO_DATA_URL, toHtml, toJson } from '../lib/report.js';
 import { runTest } from '../lib/runner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -50,8 +50,8 @@ function save() {
   saving = saving.then(() => saveTests(snapshot)).catch((e) => say(`Could not save: ${e.message}`, true));
 }
 
-function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+function download(name, data, type) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -67,6 +67,7 @@ function render() {
     renderVariables();
     renderSchedule();
     renderPublish();
+    $('video').value = videoMode(current);
   }
   renderHistory();
   renderBusy();
@@ -214,6 +215,11 @@ $('save-variables').onchange = async () => {
   } catch (e) {
     say(e.message, true);
   }
+};
+
+$('video').onchange = () => {
+  current.video = $('video').value;
+  save();
 };
 
 // --- Schedule ---
@@ -423,6 +429,14 @@ function renderReport(report) {
   $('report-note').hidden = !report.note;
   $('report-note').textContent = report.note ?? '';
   $('report-title').className = report.status;
+  const video = VIDEO_DATA_URL.test(report.video ?? '') ? report.video : '';
+  if ($('report-video').getAttribute('src') !== video) {
+    if (video) $('report-video').src = video;
+    else $('report-video').removeAttribute('src');
+  }
+  $('report-video').hidden = $('export-video').hidden = !video;
+  $('report-video-note').hidden = !report.videoNote;
+  $('report-video-note').textContent = report.videoNote ?? '';
   $('report-steps').replaceChildren(...report.steps.map((s) => el('li', {
     className: s.status,
     textContent: `${s.description}: ${s.status}${s.durationMs == null ? '' : ` (${s.durationMs} ms)`}${s.error ? `. ${s.error}` : ''}${s.note ? `. ${s.note}` : ''}`,
@@ -453,6 +467,10 @@ $('run').onclick = async () => {
 $('stop').onclick = () => running?.abort();
 $('export-html').onclick = () => download(`${fileName(lastReport.testName)}-report.html`, toHtml(lastReport), 'text/html');
 $('export-json').onclick = () => download(`${fileName(lastReport.testName)}-report.json`, toJson(lastReport), 'application/json');
+$('export-video').onclick = async () => {
+  if (!VIDEO_DATA_URL.test(lastReport?.video ?? '')) return;
+  download(`${fileName(lastReport.testName)}-run.webm`, await (await fetch(lastReport.video)).blob());
+};
 
 // --- Splunk Observability Cloud ---
 

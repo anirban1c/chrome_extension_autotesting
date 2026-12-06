@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  exportTest, httpUrl, importTests, migrateTest, newTest, substitute, toEnvRefs, validateTest, variablesIn,
+  exportTest, httpUrl, importTests, migrateTest, newTest, substitute, toEnvRefs, validateTest, variablesIn, videoMode,
 } from '../../lib/schema.js';
 import { apiBase, publish, request, toSplunkTest } from '../../lib/splunk.js';
 import { redactor, toHtml, totals } from '../../lib/report.js';
@@ -257,4 +257,26 @@ test('publish validates, then creates or updates', async () => {
   f = fakeFetch([[422, { message: 'bad step' }]]);
   await assert.rejects(publish(cfg, sample(), {}, f.fn), /bad step/);
   assert.equal(f.calls.length, 1);
+});
+
+test('video setting: new tests keep failures, old tests record none, bad values are rejected', () => {
+  assert.equal(newTest().video, 'failure');
+  assert.equal(videoMode({}), 'off');
+  assert.equal(videoMode({ video: 'always' }), 'always');
+  assert.deepEqual(validateTest({ ...valid(), video: 'always' }), []);
+  assert.match(validateTest({ ...valid(), video: 'sometimes' }).join(), /Video must be/);
+  const [imported] = importTests(exportTest({ ...valid(), video: 'always' }));
+  assert.equal(imported.video, 'always');
+  const { video, ...old } = valid();
+  assert.equal(importTests(JSON.stringify(old))[0].video, 'off');
+});
+
+test('html report embeds a WebM video and rejects odd ones', () => {
+  const steps = [{ description: 'Open', status: 'passed', durationMs: 1, error: '' }];
+  const base = { testName: 'T', status: 'passed', steps, totals: totals(steps) };
+  const good = 'data:video/webm;base64,GkXfo0AgQoaBAQ==';
+  assert.ok(toHtml({ ...base, video: good }).includes(`<video controls muted playsinline src="${good}">`));
+  const bad = toHtml({ ...base, video: 'data:video/webm;base64,"><script>', videoNote: '<b>no</b>' });
+  assert.ok(!bad.includes('<video') && !bad.includes('<script>'));
+  assert.ok(bad.includes('&lt;b&gt;no&lt;/b&gt;'));
 });

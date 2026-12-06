@@ -87,6 +87,15 @@ test('a failure keeps its screenshot', async () => {
   assert.ok(r.screenshot?.startsWith('data:image/png'), r.screenshotNote);
 });
 
+test('a scheduled run records a video when asked', async () => {
+  const t = login({ video: 'always' });
+  await install(t);
+  await trigger(t);
+  const [r] = await entries(t);
+  assert.equal(r.status, 'passed', JSON.stringify(r));
+  assert.ok(r.video?.startsWith('data:video/webm;base64,'), r.videoNote);
+});
+
 test('missing variables give an error, a late alarm gives missed', async () => {
   const t = login();
   await install(t, null);

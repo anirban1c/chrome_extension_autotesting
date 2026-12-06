@@ -13,6 +13,29 @@ A Chrome extension (Manifest V3, no build step) that records, runs and reports b
 3. Add assertions, for example `Assert text contains` after a login. Without one, a login test only proves the button could be clicked.
 4. Fill in any variables and press **Run test**. Keep the panel open and the test tab in front; closing the panel aborts the run.
 5. **Export HTML** or **Export JSON** for the report. Earlier runs are under **History**. A failed step ends the run and takes a screenshot.
+6. Choose under **Video** whether a run keeps a video (see Video).
+
+## Video
+**Record video** records the test tab while a test runs. It works for manual and scheduled runs.
+- **Off**: no video.
+- **Keep when the run does not pass**: kept for failed, stopped and errored runs. This is the default for new tests.
+- **Always keep**: every run keeps its video.
+
+Tests saved before this setting existed, and imported files without it, use Off.
+
+Videos are made as small as possible: about two frames a second, at most 960 px wide, encoded as VP9 WebM at a low bitrate. A still page adds almost nothing. The last frame is held briefly at the end. A short run is a few KB, and a minute is usually well under 1 MB.
+
+The video is attached to the report:
+- It plays in the panel.
+- It is embedded in **Export HTML**.
+- It is included in **Export JSON** as a `data:video/webm;base64,…` value.
+- **Download video** saves the `.webm` file.
+
+Videos are kept in History, in your Chrome profile.
+
+Scheduled runs encode their video in an offscreen document, which needs the `offscreen` permission. After updating the extension, reload it in `chrome://extensions`. If you load a copy of the folder, update the copy too.
+
+As in screenshots, variable values are blurred where the page shows them as text or in fields. A frame is left out when they cannot be hidden, for example while a page loads. Frames are taken only while the test tab is the front tab of its window. A covered or minimised window can give stale or missing frames.
 
 ## Steps and selectors
 Steps are Splunk browser-test steps: `go_to_url`, `click_element`, `enter_value`, `select_option` (by text, value or index), `accept_alert`, `wait`, `run_javascript`, `store_variable_from_element`, `store_variable_from_javascript`, `assert_element_present` / `not_present` / `visible` / `not_visible`, and `assert_text_present` / `not_present` (text anywhere on the page). Each step has an optional name, which becomes its name in Splunk. **Wait for navigation** makes the step wait for the page load it starts. The recorder sets it on clicks that load a page.
