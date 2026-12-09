@@ -105,3 +105,20 @@ Use `{{name}}` in a value. Variable values belong to one test, stay in memory un
 
 ## Development
 `npm install`, `npm test` (unit), `npx playwright install chromium` once, then `npm run test:e2e`.
+
+## Releasing
+Every push to `main` runs `.github/workflows/release.yml`:
+
+1. **test**: unit tests.
+2. **security-scan**: Semgrep SAST (`p/javascript`, `p/security-audit`, `p/xss`). Results go to GitHub code scanning and a Markdown report (`security-report` artifact and run summary). Any ERROR finding stops the release (`SEMGREP_FAIL_ON` sets the threshold).
+3. **version**: next semver from [Conventional Commits](https://www.conventionalcommits.org/) since the last `v*` tag: `fix:`/`perf:` → patch, `feat:` → minor, `feat!:` or `BREAKING CHANGE:` → major. No such commits, no release.
+4. **package**: stamps the version into `manifest.json`/`package.json` and zips the shipped files.
+5. **publish**: waits for approval on the `chrome-web-store` environment, uploads and publishes to the Chrome Web Store, then commits the version bump and pushes tag `vX.Y.Z`.
+
+Run it locally: `node scripts/next-version.mjs`, `node scripts/package.mjs 0.3.0` (stamps files in place; `git checkout -- manifest.json package.json package-lock.json` to undo).
+
+One-time setup:
+- Upload the first version by hand in the Chrome Web Store developer dashboard to get the extension ID.
+- Create OAuth credentials and a refresh token for the Chrome Web Store API ([guide](https://github.com/fregante/chrome-webstore-upload-keys)).
+- In GitHub → Settings → Environments, create `chrome-web-store` with **required reviewers**, the variable `CWS_EXTENSION_ID`, and secrets `CWS_PUBLISHER_ID`, `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`.
+- If `main` is protected, let GitHub Actions push to it (for the release commit and tag).
