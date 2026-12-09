@@ -1,5 +1,25 @@
 # Site Autotester
 
+[![Release](https://github.com/anirban1c/chrome_extension_autotesting/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/anirban1c/chrome_extension_autotesting/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/tag/anirban1c/chrome_extension_autotesting?sort=semver&label=release)](https://github.com/anirban1c/chrome_extension_autotesting/tags)
+[![Manifest version](https://img.shields.io/github/manifest-json/v/anirban1c/chrome_extension_autotesting?label=manifest)](manifest.json)
+[![Chrome](https://img.shields.io/badge/Chrome-116%2B-4285F4?logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
+[![License: LGPL v3+](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue)](LICENSE)
+
+> [!CAUTION]
+> **Use at your own risk. This is an experiment, not a product.** It was built as an exercise in finding good uses of Claude, and much of the code is AI-generated. It has not had an independent security review, and it comes with **no warranty** (see [License](#license)).
+>
+> **Do not use it with sensitive data or against production systems.** In particular:
+> - The extension can read and change **every site you visit** (`<all_urls>`) and runs tests in your real browser session, with your logged-in cookies. A test can click, submit forms and change data on any site it opens.
+> - Recorded values other than passwords, one-time codes and card numbers (usernames, emails, search terms and so on) are **saved as plain text** in your Chrome profile and included in exports.
+> - **Save values for scheduled runs** stores variable values, including passwords, **unencrypted** in your Chrome profile.
+> - Screenshots and videos capture whatever the page shows. Blurring covers variable values in text and fields only, not values inside images or canvas, or values that are not variables.
+> - Publishing sends tests, and the variable values you choose, to Splunk Observability Cloud with your API token.
+>
+> Use test accounts, test data and non-production environments. Review exports before you share them.
+
+Inspired by the [New Relic Synthetics Recorder Chrome extension](https://newrelic.com/blog/dem/efficiently-generate-synthetic-monitors-with-the-synthetics-recorder-chrome-extension). This project is independent and is not affiliated with or endorsed by New Relic or Splunk.
+
 A Chrome extension (Manifest V3, no build step) that records, runs and reports browser tests, and publishes them as **Splunk Observability Cloud Synthetics browser tests**. Tests use Splunk's step vocabulary and selector model, so what you run locally is what Splunk runs. It sends no data anywhere except to the Splunk API, and only when you publish.
 
 ## Install
@@ -122,3 +142,20 @@ One-time setup:
 - Create OAuth credentials and a refresh token for the Chrome Web Store API ([guide](https://github.com/fregante/chrome-webstore-upload-keys)).
 - In GitHub → Settings → Environments, create `chrome-web-store` with **required reviewers**, the variable `CWS_EXTENSION_ID`, and secrets `CWS_PUBLISHER_ID`, `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`.
 - If `main` is protected, let GitHub Actions push to it (for the release commit and tag).
+
+## Versions
+Versions follow [semantic versioning](https://semver.org/) and are cut by the release pipeline (see [Releasing](#releasing)). Each release is tagged `vX.Y.Z`; the [tags](https://github.com/anirban1c/chrome_extension_autotesting/tags) list every version, and the version in `manifest.json` is the one Chrome shows in `chrome://extensions`.
+
+| Version | Notes |
+|---|---|
+| 0.2.0 | Splunk Synthetics-native tests, publishing to Splunk Observability Cloud, and run videos. Last version before the release pipeline. |
+| 0.1.0 | First version: record, run, schedule and report browser tests. |
+
+## License
+Copyright (C) 2026 anirban1c
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
+
+The license texts are in [LICENSE](LICENSE) (LGPL v3) and [COPYING](COPYING) (GPL v3, which the LGPL builds on).
