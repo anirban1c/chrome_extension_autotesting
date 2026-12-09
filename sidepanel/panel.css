@@ -12,12 +12,12 @@ label.inline input { width: auto; }
 #history { padding: 0; list-style: none; }
 #history button { width: 100%; text-align: left; margin-bottom: 4px; }
 #report-note { overflow-wrap: anywhere; }
+#report-video { width: 100%; margin-top: 8px; border: 1px solid var(--line); }
 #message { white-space: pre-line; overflow-wrap: anywhere; min-height: 1em; }
 #message.error { color: var(--bad); }
 .hint { margin: 0; opacity: .75; font-size: 12px; }
 ol { padding-left: 24px; margin: 0; }
 #steps li { border-bottom: 1px solid var(--line); padding: 8px 0; }
-#steps li > input { width: 100%; margin-top: 4px; }
 #steps .tools { display: flex; gap: 4px; }
 #steps .tools select { flex: 1; min-width: 0; }
 #report-steps li { padding: 3px 0; overflow-wrap: anywhere; }
@@ -25,3 +25,17 @@ ol { padding-left: 24px; margin: 0; }
 .failed, .error, .missed, .interrupted { color: var(--bad); }
 .skipped, .pending { opacity: .65; }
 .primary { font-weight: 600; }
+#steps li > input, #steps li > textarea { width: 100%; margin-top: 4px; }
+#steps textarea { font: 12px ui-monospace, monospace; resize: vertical; }
+.selectors { margin-top: 4px; display: grid; gap: 4px; }
+.selector, .pair { display: flex; gap: 4px; margin-top: 4px; }
+.selector select { flex: 0 0 auto; }
+.selector input, .pair input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12px; }
+input.fragile { outline: 2px dashed var(--bad); }
+fieldset { border: 1px solid var(--line); margin-top: 8px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; margin-bottom: 6px; }
+.checks label { margin: 0; }
+#splunk-settings { border: 1px solid var(--line); padding: 4px 10px 10px; margin-top: 8px; border-radius: 6px; }
+#publish-status.error, #splunk-status.error { color: var(--bad); opacity: 1; }
+#publish-warnings { margin: 4px 0; padding-left: 18px; font-size: 12px; color: light-dark(#8a5300, #ffcc80); }
+#publish-json { max-height: 300px; overflow: auto; font-size: 11px; border: 1px solid var(--line); padding: 6px; }

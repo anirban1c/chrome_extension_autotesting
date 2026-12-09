@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Site Autotester",
-  "version": "0.1.0",
-  "description": "Record, run and report step-by-step tests for a website.",
+  "version": "0.2.0",
+  "description": "Record, run and report browser tests, and publish them to Splunk Synthetics.",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "storage", "scripting", "tabs", "alarms", "unlimitedStorage"],
+  "permissions": ["sidePanel", "storage", "scripting", "tabs", "alarms", "unlimitedStorage", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidepanel/panel.html" },
